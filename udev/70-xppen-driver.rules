@@ -1,0 +1,7 @@
+# Let the logged-in user (and only them) open the XP-Pen Artist 13.3 Pro V2
+# so xppen-driver can run without root. Add more ATTRS{idProduct} lines for
+# other models. Unlike XP-Pen's own rule this does NOT make /dev/uinput or
+# every 28bd device world-writable.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="28bd", ATTRS{idProduct}=="096e", TAG+="uaccess"
+# uinput, needed to create the virtual pen/keyboard (seat user only)
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

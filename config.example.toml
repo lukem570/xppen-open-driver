@@ -1,0 +1,41 @@
+# xppen-driver configuration
+# Default location: ~/.config/xppen-driver/config.toml
+# Changes are picked up automatically while the driver runs.
+#
+# Binding syntax:
+#   "ctrl+z", "ctrl+shift+z", "b", "f5", "[", "]", "space", "tab", "esc"   keys
+#       modifiers: ctrl shift alt super altgr; any evdev name also works ("KEY_VOLUMEUP")
+#   "mouse:left" "mouse:right" "mouse:middle" "mouse:back" "mouse:forward"
+#   "scroll:up" "scroll:down" "scroll:left" "scroll:right"
+#   "pen:stylus" "pen:stylus2"     native pen buttons
+#   "exec:<shell command>"         run a command on press
+#   "none"                         do nothing
+#
+# Keys are held for as long as the button is held, so "ctrl" or "space"
+# work as hold-modifiers (e.g. hold space to pan in Krita).
+#
+# Run `xppen-driver dump` and press the buttons to see their numbers.
+
+[buttons]
+1 = "b"              # brush
+2 = "e"              # eraser toggle
+3 = "ctrl+z"         # undo
+4 = "ctrl+shift+z"   # redo
+5 = "space"          # hold to pan
+6 = "ctrl"           # hold: colour picker in Krita
+7 = "shift"          # hold: resize brush in Krita
+8 = "ctrl+s"         # save
+
+[dial]
+clockwise = "]"          # bigger brush
+counter_clockwise = "["  # smaller brush
+
+[pen]
+# Barrel buttons. "pen:stylus"/"pen:stylus2" pass them through as real
+# pen buttons, which KDE's Drawing Tablet settings can remap too.
+button1 = "pen:stylus"
+button2 = "pen:stylus2"
+# Rotate the pen coordinates clockwise: 0, 90, 180 (left-handed), 270
+rotation = 0
+# Fraction of max pressure before a touch registers (0.0 = any pressure).
+tip_threshold = 0.0
