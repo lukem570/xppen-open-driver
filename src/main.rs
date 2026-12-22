@@ -1,9 +1,3 @@
-mod action;
-mod config;
-mod output;
-mod protocol;
-mod usb;
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -13,10 +7,10 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use log::{error, info, warn};
 
-use config::Config;
-use output::Output;
-use protocol::{parse_report, Report};
-use usb::{Packet, Tablet};
+use xppen_driver::config::{self, Config};
+use xppen_driver::output::Output;
+use xppen_driver::protocol::{self, parse_report, Report};
+use xppen_driver::usb::{Packet, Tablet};
 
 #[derive(Parser)]
 #[command(version, about = "Open-source userspace driver for XP-Pen tablets")]

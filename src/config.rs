@@ -119,6 +119,95 @@ impl Config {
     }
 }
 
+/// The config as plain strings, for editors (the GUI). Round-trips through
+/// [`Document::to_toml`]; validate with [`Config::parse`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Document {
+    /// Key = express key number (1-based). Missing = "none".
+    pub buttons: BTreeMap<usize, String>,
+    pub dial_cw: String,
+    pub dial_ccw: String,
+    pub dial2_cw: String,
+    pub dial2_ccw: String,
+    pub pen_button1: String,
+    pub pen_button2: String,
+    pub rotation: u16,
+    pub tip_threshold: f32,
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Document::parse(DEFAULT_CONFIG).expect("built-in config is valid")
+    }
+}
+
+impl Document {
+    pub fn parse(text: &str) -> Result<Self> {
+        let raw: RawConfig = toml::from_str(text)?;
+        let mut buttons = BTreeMap::new();
+        for (k, v) in raw.buttons {
+            let n: usize = k
+                .parse()
+                .ok()
+                .filter(|n| (1..=MAX_BUTTONS).contains(n))
+                .with_context(|| format!("[buttons] key '{k}' must be a number 1–{MAX_BUTTONS}"))?;
+            buttons.insert(n, v);
+        }
+        let s = |v: Option<String>, d: &str| v.unwrap_or_else(|| d.to_string());
+        Ok(Document {
+            buttons,
+            dial_cw: s(raw.dial.clockwise, "none"),
+            dial_ccw: s(raw.dial.counter_clockwise, "none"),
+            dial2_cw: s(raw.dial.clockwise2, "none"),
+            dial2_ccw: s(raw.dial.counter_clockwise2, "none"),
+            pen_button1: s(raw.pen.button1, "pen:stylus"),
+            pen_button2: s(raw.pen.button2, "pen:stylus2"),
+            rotation: raw.pen.rotation.unwrap_or(0),
+            tip_threshold: raw.pen.tip_threshold.unwrap_or(0.0),
+        })
+    }
+
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        Self::parse(&text).with_context(|| format!("in {}", path.display()))
+    }
+
+    pub fn button(&self, n: usize) -> &str {
+        self.buttons.get(&n).map(String::as_str).unwrap_or("none")
+    }
+
+    pub fn to_toml(&self) -> String {
+        let q = |s: &str| toml::Value::String(s.to_string()).to_string();
+        let mut out = String::from(
+            "# xppen-driver configuration (written by xppen-config).\n\
+             # Binding syntax is documented in config.example.toml.\n\n[buttons]\n",
+        );
+        for (n, v) in &self.buttons {
+            out += &format!("{n} = {}\n", q(v));
+        }
+        out += &format!(
+            "\n[dial]\nclockwise = {}\ncounter_clockwise = {}\n",
+            q(&self.dial_cw),
+            q(&self.dial_ccw)
+        );
+        if self.dial2_cw != "none" || self.dial2_ccw != "none" {
+            out += &format!(
+                "clockwise2 = {}\ncounter_clockwise2 = {}\n",
+                q(&self.dial2_cw),
+                q(&self.dial2_ccw)
+            );
+        }
+        out += &format!(
+            "\n[pen]\nbutton1 = {}\nbutton2 = {}\nrotation = {}\ntip_threshold = {}\n",
+            q(&self.pen_button1),
+            q(&self.pen_button2),
+            self.rotation,
+            self.tip_threshold
+        );
+        out
+    }
+}
+
 pub fn default_path() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -161,6 +250,20 @@ mod tests {
         assert_eq!(c.pen_button1, Action::Mouse(KeyCode::BTN_RIGHT));
         assert_eq!(c.pen_button2, Action::PenButton(KeyCode::BTN_STYLUS2));
         assert_eq!(c.rotation, Rotation::R180);
+    }
+
+    #[test]
+    fn document_round_trip() {
+        let mut d = Document::default();
+        d.buttons.insert(12, "exec:echo \"quoted\" \\ back".into());
+        d.pen_button1 = "mouse:right".into();
+        d.rotation = 90;
+        d.tip_threshold = 0.05;
+        let text = d.to_toml();
+        assert_eq!(Document::parse(&text).unwrap(), d);
+        let c = Config::parse(&text).unwrap();
+        assert_eq!(c.buttons[11], Action::Exec("echo \"quoted\" \\ back".into()));
+        assert_eq!(c.rotation, Rotation::R90);
     }
 
     #[test]

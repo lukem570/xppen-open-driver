@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=XP-Pen Tablet Settings
+Comment=Configure express keys, dial and pen buttons for xppen-driver
+Exec=xppen-config
+Icon=input-tablet
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=tablet;pen;xppen;drawing;
+StartupWMClass=xppen-config

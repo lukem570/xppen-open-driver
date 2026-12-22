@@ -42,7 +42,7 @@ The protocol was worked out from XP-Pen's Linux driver 4.0.21.
 ## Install
 
 ```sh
-cargo install --path .
+cargo install --path .     # installs xppen-driver and xppen-config
 sudo cp udev/70-xppen-driver.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger
 # then unplug and replug the tablet
@@ -52,6 +52,28 @@ If XP-Pen's official driver is installed, uninstall it, or at least stop
 `PenTablet`, because both drivers can't own the tablet at once. Its udev rule
 `/lib/udev/rules.d/10-xp-pen.rules` makes `/dev/uinput` world-writable;
 remove it.
+
+## Settings app
+
+`xppen-config` is a settings window for the driver:
+
+* Click an express key, a dial direction or a pen button, then pick what it
+  does: a keyboard shortcut (press **Record** and type the combination, or
+  pick a preset), a mouse button, scrolling, a native pen button, or a shell
+  command.
+* Pen orientation (left-handed) and tip threshold.
+* Start, stop and restart the driver service, toggle start at login, or
+  install the service with one click.
+
+Saving writes `~/.config/xppen-driver/config.toml`. The running driver picks
+up the change immediately, with no restart. Changing the rotation restarts
+the driver automatically.
+
+To add it to your app launcher:
+
+```sh
+cp packaging/xppen-config.desktop ~/.local/share/applications/
+```
 
 ## Use
 
