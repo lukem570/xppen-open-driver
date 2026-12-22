@@ -55,19 +55,36 @@ remove it.
 
 ## Settings app
 
-`xppen-config` is a settings window for the driver:
+`xppen-config` opens a settings window built around a wireframe drawing of
+the tablet. Every key, the dial and the two pen buttons are drawn with their
+current binding next to them.
 
-* Click an express key, a dial direction or a pen button, then pick what it
-  does: a keyboard shortcut (press **Record** and type the combination, or
-  pick a preset), a mouse button, scrolling, a native pen button, or a shell
-  command.
-* Pen orientation (left-handed) and tip threshold.
-* Start, stop and restart the driver service, toggle start at login, or
-  install the service with one click.
+* **Click a control on the drawing** to change what it does: a keyboard
+  shortcut (press **Record** and type it, or pick a preset for General,
+  Krita or Blender), a mouse button, scrolling, a native pen button,
+  switching profile, or a shell command. Clicking the dial lets you set
+  clockwise and counter-clockwise separately.
+* **Click the screen or the pen body** for orientation (left-handed use)
+  and tip threshold. These are shared by all profiles.
+* **Profiles** are named sets of bindings, for example *Drawing* and
+  *Blender Sculpt*, both built in. The tabs along the top choose which one
+  you're editing. **New**, **Duplicate**, **Rename** (or double-click a tab)
+  and **Delete** manage them. **Use this profile** makes the one you're
+  editing active and saves, so the driver switches to it immediately. A green
+  underline marks the active profile.
+* The top bar shows whether the driver is running, with Start, Stop and
+  Restart buttons and a "Start at login" toggle.
 
 Saving writes `~/.config/xppen-driver/config.toml`. The running driver picks
-up the change immediately, with no restart. Changing the rotation restarts
-the driver automatically.
+up the change without restarting.
+
+### Switching profiles from the tablet
+
+Bind any key to **Switch profile**, which saves as `profile:next`,
+`profile:previous` or `profile:<name>`. Both built-in profiles put
+"next profile" on key 8. A desktop notification shows the new profile's name.
+A switch made from the tablet lasts until the driver restarts or you pick a
+profile in the settings app.
 
 To add it to your app launcher:
 
@@ -101,21 +118,33 @@ See [`config.example.toml`](config.example.toml). The driver reloads the file
 automatically when you save it, except `rotation`, which needs a restart.
 
 ```toml
-[buttons]
+active_profile = "Drawing"
+
+[pen]                    # shared by all profiles
+rotation = 180           # left-handed
+
+[[profile]]
+name = "Drawing"
+[profile.buttons]
 1 = "ctrl+z"
 2 = "space"              # held for as long as the key is held
 3 = "mouse:right"
 4 = "exec:spectacle -r"  # run a command
-
-[dial]
+8 = "profile:next"       # cycle profiles
+[profile.dial]
 clockwise = "]"
 counter_clockwise = "["
-
-[pen]
+[profile.pen]
 button1 = "pen:stylus"   # or any binding, e.g. "e"
 button2 = "mouse:middle"
-rotation = 180           # left-handed
+
+[[profile]]
+name = "Blender Sculpt"
+# ...
 ```
+
+Config files from before profiles existed, with `[buttons]` at the top level,
+still load as a single profile named "Default".
 
 Map the pen to the tablet's own screen in **System Settings → Drawing
 Tablet**. It shows up as *xppen-driver Pen*.
@@ -128,7 +157,8 @@ to check.
 
 ## Limitations
 
-* There are no per-application profiles, because Wayland doesn't let a client
-  see which window has focus.
+* Profiles don't switch automatically when you change apps, because Wayland
+  doesn't let a client see which window has focus. Switch them from the
+  tablet or the settings app.
 * After the driver exits, the tablet stays in raw mode until it's replugged,
   so its buttons do nothing until then.

@@ -16,8 +16,8 @@ use evdev::{
 };
 use log::{debug, warn};
 
-use crate::action::Action;
-use crate::config::{Config, Rotation};
+use crate::action::{Action, ProfileSwitch};
+use crate::config::{Config, Profile, Rotation};
 use crate::protocol::{PadReport, PenReport, Report, TabletParams, MAX_BUTTONS, PRODUCT_ID, VENDOR_ID};
 
 /// Tilt is reported in degrees; evdev wants units per radian.
@@ -40,6 +40,7 @@ pub struct Output {
     pen_state: PenState,
     pad_prev: u64,
     pad_held: Vec<Option<Action>>,
+    profile_request: Option<ProfileSwitch>,
 }
 
 fn ev(kind: EventType, code: u16, value: i32) -> InputEvent {
@@ -129,14 +130,16 @@ impl Output {
             pen_state: PenState::default(),
             pad_prev: 0,
             pad_held: vec![None; MAX_BUTTONS],
+            profile_request: None,
         })
     }
 
-    pub fn handle(&mut self, report: &Report, cfg: &Config) -> Result<()> {
+    /// Process one report using the bindings of `profile`.
+    pub fn handle(&mut self, report: &Report, cfg: &Config, profile: &Profile) -> Result<()> {
         match report {
-            Report::Pen(p) => self.pen(p, cfg),
+            Report::Pen(p) => self.pen(p, cfg, profile),
             Report::PenOut => self.pen_out(),
-            Report::Pad(p) => self.pad(p, cfg),
+            Report::Pad(p) => self.pad(p, profile),
             Report::PenId(id) => {
                 debug!("pen id {id:#x}");
                 Ok(())
@@ -157,7 +160,7 @@ impl Output {
         (nx as i32, ny as i32)
     }
 
-    fn pen(&mut self, p: &PenReport, cfg: &Config) -> Result<()> {
+    fn pen(&mut self, p: &PenReport, cfg: &Config, prof: &Profile) -> Result<()> {
         let mut evs = Vec::with_capacity(12);
         let tool = |eraser: bool| if eraser { KeyCode::BTN_TOOL_RUBBER } else { KeyCode::BTN_TOOL_PEN };
 
@@ -190,8 +193,8 @@ impl Output {
         // Pen-device buttons have to go out in the same frame as the motion.
         let mut deferred = Vec::new();
         for (pressed, slot, action) in [
-            (p.button1, 1, &cfg.pen_button1),
-            (p.button2, 2, &cfg.pen_button2),
+            (p.button1, 1, &prof.pen_button1),
+            (p.button2, 2, &prof.pen_button2),
         ] {
             let held = if slot == 1 { &mut self.pen_state.held1 } else { &mut self.pen_state.held2 };
             match (pressed, held.is_some()) {
@@ -243,7 +246,7 @@ impl Output {
         Ok(())
     }
 
-    fn pad(&mut self, p: &PadReport, cfg: &Config) -> Result<()> {
+    fn pad(&mut self, p: &PadReport, cfg: &Profile) -> Result<()> {
         let changed = p.buttons ^ self.pad_prev;
         for i in 0..MAX_BUTTONS {
             if changed & (1 << i) == 0 {
@@ -310,8 +313,18 @@ impl Output {
                     spawn(cmd);
                 }
             }
+            Action::Profile(req) => {
+                if down {
+                    self.profile_request = Some(req.clone());
+                }
+            }
         }
         Ok(())
+    }
+
+    /// A profile switch triggered by a binding since the last call.
+    pub fn take_profile_request(&mut self) -> Option<ProfileSwitch> {
+        self.profile_request.take()
     }
 
     /// Let go of everything currently held (used on disconnect / shutdown).
@@ -341,7 +354,7 @@ fn rotate_tilt(x: i32, y: i32, rot: Rotation) -> (i32, i32) {
     }
 }
 
-fn spawn(cmd: &str) {
+pub fn spawn(cmd: &str) {
     match Command::new("sh")
         .arg("-c")
         .arg(cmd)

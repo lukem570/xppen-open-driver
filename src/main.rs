@@ -8,7 +8,8 @@ use clap::{Parser, Subcommand};
 use log::{error, info, warn};
 
 use xppen_driver::config::{self, Config};
-use xppen_driver::output::Output;
+use xppen_driver::action::ProfileSwitch;
+use xppen_driver::output::{self, Output};
 use xppen_driver::protocol::{self, parse_report, Report};
 use xppen_driver::usb::{Packet, Tablet};
 
@@ -193,8 +194,68 @@ impl ConfigWatch {
     }
 }
 
+/// Which profile is in use. Starts at the file's `active_profile`; bindings
+/// can switch it at runtime. A config reload only overrides the runtime choice
+/// when `active_profile` itself changed in the file (i.e. the GUI switched).
+struct ActiveProfile {
+    index: usize,
+    file_active: String,
+}
+
+impl ActiveProfile {
+    fn new(cfg: &Config) -> Self {
+        let a = Self { index: cfg.active, file_active: cfg.profiles[cfg.active].name.clone() };
+        a.publish(cfg, false);
+        a
+    }
+
+    fn name<'a>(&self, cfg: &'a Config) -> &'a str {
+        &cfg.profiles[self.index].name
+    }
+
+    fn reload(&mut self, old: &Config, new: &Config) {
+        let new_file_active = new.profiles[new.active].name.clone();
+        let current = self.name(old).to_string();
+        self.index = if new_file_active != self.file_active {
+            new.active
+        } else {
+            new.profile_index(&current).unwrap_or(new.active)
+        };
+        self.file_active = new_file_active;
+        let changed = self.name(new) != current;
+        if changed {
+            info!("profile: {}", self.name(new));
+        }
+        self.publish(new, changed);
+    }
+
+    fn switch(&mut self, cfg: &Config, req: &ProfileSwitch) {
+        let new = cfg.resolve(self.index, req);
+        if new != self.index {
+            self.index = new;
+            info!("profile: {}", self.name(cfg));
+            self.publish(cfg, true);
+        }
+    }
+
+    /// Record the profile for the GUI and optionally pop a desktop notification.
+    fn publish(&self, cfg: &Config, notify: bool) {
+        if let Some(p) = config::state_path() {
+            let _ = std::fs::write(p, self.name(cfg));
+        }
+        if notify {
+            let name = self.name(cfg).replace('\'', "'\\''");
+            output::spawn(&format!(
+                "command -v notify-send >/dev/null && notify-send -a xppen-driver -i input-tablet \
+                 -t 1500 -h string:x-canonical-private-synchronous:xppen-profile 'Tablet profile' '{name}'"
+            ));
+        }
+    }
+}
+
 fn run(pid: u16, cfg_path: &Path, stop: &AtomicBool) -> Result<()> {
     let (mut cfg, mut watch) = ConfigWatch::load(cfg_path);
+    let mut active = ActiveProfile::new(&cfg);
     let mut waiting_logged = false;
 
     while !stop.load(Ordering::Relaxed) {
@@ -219,7 +280,7 @@ fn run(pid: u16, cfg_path: &Path, stop: &AtomicBool) -> Result<()> {
         let rotation = cfg.rotation;
         let mut out = Output::new(tablet.info.params, rotation, "xppen-driver")?;
         let rx = tablet.stream();
-        info!("driver active");
+        info!("driver active, profile '{}'", active.name(&cfg));
 
         loop {
             if stop.load(Ordering::Relaxed) {
@@ -230,12 +291,17 @@ fn run(pid: u16, cfg_path: &Path, stop: &AtomicBool) -> Result<()> {
                     warn!("rotation changed; it takes effect after reconnecting the tablet or restarting");
                 }
                 out.release_all();
+                active.reload(&cfg, &new);
                 cfg = new;
             }
             match rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(Packet::Data(d)) => {
-                    if let Err(e) = out.handle(&parse_report(&d), &cfg) {
+                    let profile = &cfg.profiles[active.index];
+                    if let Err(e) = out.handle(&parse_report(&d), &cfg, profile) {
                         warn!("emitting events: {e:#}");
+                    }
+                    if let Some(req) = out.take_profile_request() {
+                        active.switch(&cfg, &req);
                     }
                 }
                 Ok(Packet::Gone(why)) => {

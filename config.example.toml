@@ -1,14 +1,16 @@
 # xppen-driver configuration
 # Default location: ~/.config/xppen-driver/config.toml
-# Changes are picked up automatically while the driver runs.
+# The running driver picks up changes as soon as you save.
+# Easier: edit everything in the `xppen-config` settings app.
 #
 # Binding syntax:
-#   "ctrl+z", "ctrl+shift+z", "b", "f5", "[", "]", "space", "tab", "esc"   keys
+#   "ctrl+z", "ctrl+shift+z", "b", "f5", "[", "]", "space", "tab", "esc", "kp5"   keys
 #       modifiers: ctrl shift alt super altgr; any evdev name also works ("KEY_VOLUMEUP")
 #   "mouse:left" "mouse:right" "mouse:middle" "mouse:back" "mouse:forward"
 #   "scroll:up" "scroll:down" "scroll:left" "scroll:right"
 #   "pen:stylus" "pen:stylus2"     native pen buttons
 #   "exec:<shell command>"         run a command on press
+#   "profile:next" "profile:previous" "profile:<name>"   switch profile
 #   "none"                         do nothing
 #
 # Keys are held for as long as the button is held, so "ctrl" or "space"
@@ -16,7 +18,21 @@
 #
 # Run `xppen-driver dump` and press the buttons to see their numbers.
 
-[buttons]
+# Profile used at startup (also switchable from the tablet with profile:*).
+active_profile = "Drawing"
+
+# Pen settings shared by all profiles.
+[pen]
+# Rotate the pen coordinates clockwise: 0, 90, 180 (left-handed), 270
+rotation = 0
+# Fraction of max pressure before a touch registers (0.0 = any pressure).
+tip_threshold = 0.0
+
+# ----------------------------------------------------------------------------
+[[profile]]
+name = "Drawing"
+
+[profile.buttons]
 1 = "b"              # brush
 2 = "e"              # eraser toggle
 3 = "ctrl+z"         # undo
@@ -24,18 +40,34 @@
 5 = "space"          # hold to pan
 6 = "ctrl"           # hold: colour picker in Krita
 7 = "shift"          # hold: resize brush in Krita
-8 = "ctrl+s"         # save
+8 = "profile:next"   # switch to the next profile
 
-[dial]
+[profile.dial]
 clockwise = "]"          # bigger brush
 counter_clockwise = "["  # smaller brush
 
-[pen]
-# Barrel buttons. "pen:stylus"/"pen:stylus2" pass them through as real
-# pen buttons, which KDE's Drawing Tablet settings can remap too.
+[profile.pen]
 button1 = "pen:stylus"
 button2 = "pen:stylus2"
-# Rotate the pen coordinates clockwise: 0, 90, 180 (left-handed), 270
-rotation = 0
-# Fraction of max pressure before a touch registers (0.0 = any pressure).
-tip_threshold = 0.0
+
+# ----------------------------------------------------------------------------
+[[profile]]
+name = "Blender Sculpt"
+
+[profile.buttons]
+1 = "f"              # brush radius
+2 = "shift+f"        # brush strength
+3 = "ctrl+z"         # undo
+4 = "ctrl+shift+z"   # redo
+5 = "shift"          # hold: smooth
+6 = "ctrl"           # hold: invert brush direction
+7 = "kpdot"          # frame selected (numpad .)
+8 = "profile:next"
+
+[profile.dial]
+clockwise = "scroll:up"          # zoom in
+counter_clockwise = "scroll:down"
+
+[profile.pen]
+button1 = "pen:stylus"   # Blender treats this as middle mouse: drag to orbit
+button2 = "pen:stylus2"

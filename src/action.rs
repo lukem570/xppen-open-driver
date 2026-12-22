@@ -6,12 +6,20 @@
 //!   "scroll:up" | "scroll:down" | "scroll:left" | "scroll:right"
 //!   "pen:stylus" | "pen:stylus2"   native pen buttons (remappable in KDE/GNOME)
 //!   "exec:<shell command>"         run on press
+//!   "profile:next" | "profile:previous" | "profile:<name>"   switch binding profile
 //!   "none" or ""                   disabled
 
 use std::str::FromStr;
 
 use anyhow::{anyhow, bail, Result};
 use evdev::KeyCode;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileSwitch {
+    Next,
+    Previous,
+    Named(String),
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -21,6 +29,7 @@ pub enum Action {
     Scroll { horizontal: bool, amount: i32 },
     PenButton(KeyCode),
     Exec(String),
+    Profile(ProfileSwitch),
 }
 
 impl FromStr for Action {
@@ -39,6 +48,15 @@ impl FromStr for Action {
                         bail!("exec: needs a command");
                     }
                     return Ok(Action::Exec(arg.trim().to_string()));
+                }
+                "profile" => {
+                    let name = arg.trim();
+                    return Ok(Action::Profile(match arg_l.as_str() {
+                        "" => bail!("profile: needs next, previous or a profile name"),
+                        "next" => ProfileSwitch::Next,
+                        "previous" | "prev" => ProfileSwitch::Previous,
+                        _ => ProfileSwitch::Named(name.to_string()),
+                    }));
                 }
                 "mouse" => {
                     let b = match arg_l.as_str() {
@@ -151,6 +169,17 @@ mod tests {
             "exec: notify-send hi".parse::<Action>().unwrap(),
             Action::Exec("notify-send hi".into())
         );
+    }
+
+    #[test]
+    fn profiles() {
+        assert_eq!("profile:next".parse::<Action>().unwrap(), Action::Profile(ProfileSwitch::Next));
+        assert_eq!("profile:Prev".parse::<Action>().unwrap(), Action::Profile(ProfileSwitch::Previous));
+        assert_eq!(
+            "profile: Blender Sculpt".parse::<Action>().unwrap(),
+            Action::Profile(ProfileSwitch::Named("Blender Sculpt".into()))
+        );
+        assert!("profile:".parse::<Action>().is_err());
     }
 
     #[test]
