@@ -55,23 +55,22 @@ remove it.
 
 ## Settings app
 
-`xppen-config` shows a wireframe of the tablet with what each control does
-written next to it.
+`xppen-config` shows an outline of the tablet and pen. What each control does
+is written in a box beside it, joined by a line.
 
-* **Change a control:** click a key, the dial or a pen button, then choose
-  what it does on the right: a keyboard shortcut (click the box and press it,
-  type it, or pick a common one), a mouse click, scrolling, a pen button,
-  switching profile, or a shell command.
-* **Profiles** are named sets of bindings, listed on the left. The selected
-  profile is the one the tablet uses, so clicking a profile switches the
-  tablet too. The `...` menu on a profile renames, duplicates, recolours or
-  deletes it. Double-clicking also renames.
-* **Pen settings** (orientation and the pressure needed to touch) apply to
-  every profile.
+* **Change a control:** click its box, or the control itself. A panel opens on
+  the left where you choose what it does: a keyboard shortcut (click the box
+  and press it, type it, or pick a common one), a mouse click, scrolling, a pen
+  button, switching profile, or a shell command. Esc or the X closes the panel.
+* **Profiles** are named sets of bindings, chosen from the list at the top. The
+  selected profile is the one the tablet uses, so choosing one switches the
+  tablet too. The `...` button creates, duplicates, renames or deletes.
+* **The Pen tab** has orientation and the pressure needed to touch. They apply
+  to every profile.
 * **Saving is automatic.** Changes go to `~/.config/xppen-driver/config.toml`
   and the running driver reloads it. Undo (Ctrl+Z) steps back. Comments in a
   hand-written file are not kept.
-* **Driver status** is at the bottom left. Click it to start, stop or restart
+* **Driver status** is at the top right. Click it to start, stop or restart
   the driver, or to start it at login.
 
 ### Switching profiles from the tablet
@@ -121,7 +120,6 @@ rotation = 180           # left-handed
 
 [[profile]]
 name = "Drawing"
-color = "coral"          # settings app: coral amber mint sky violet rose
 [profile.buttons]
 1 = "ctrl+z"
 2 = "space"              # held for as long as the key is held

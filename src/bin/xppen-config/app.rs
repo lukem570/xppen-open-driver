@@ -4,16 +4,22 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, Frame, Key, Margin, Modifiers, RichText};
+use eframe::egui::{self, Frame, Key, Margin, Modifiers};
 use xppen_driver::action::{Action, ProfileSwitch};
 use xppen_driver::config::{DocProfile, Document};
 
-use crate::binding::{Selection, Slot, combo_from};
+use crate::binding::{Slot, combo_from};
 use crate::service::{SERVICE, ServiceState, query_service, systemctl};
 use crate::theme;
 
 const UNDO_LIMIT: usize = 100;
 const POLL: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Customize,
+    Pen,
+}
 
 pub struct Status {
     pub text: String,
@@ -31,7 +37,9 @@ pub struct App {
     /// The file couldn't be read; keep a copy before replacing it.
     backup_first: bool,
     history: Vec<Document>,
-    pub selection: Selection,
+    pub page: Page,
+    /// The control being edited; none = the panel is closed.
+    pub selection: Option<Slot>,
     pub recording: Option<Slot>,
     pub renaming: Option<(usize, String)>,
     pub preset_group: usize,
@@ -39,7 +47,6 @@ pub struct App {
     pub service: ServiceState,
     last_running: Option<String>,
     polled: Instant,
-    accent: Color32,
 }
 
 impl App {
@@ -73,7 +80,8 @@ impl App {
             file_text,
             backup_first,
             history: Vec::new(),
-            selection: Selection::Key(1),
+            page: Page::Customize,
+            selection: None,
             recording: None,
             renaming: None,
             preset_group: 0,
@@ -81,7 +89,6 @@ impl App {
             last_running: None,
             service,
             polled: Instant::now(),
-            accent: Color32::TRANSPARENT,
         };
         app.follow_driver();
         app
@@ -106,10 +113,6 @@ impl App {
         &mut self.doc.profiles[i]
     }
 
-    pub fn accent_of(&self, i: usize) -> Color32 {
-        theme::accent(&self.doc.profiles[i].color, i)
-    }
-
     /// Select a profile; the driver switches to it as well.
     pub fn pick_profile(&mut self, i: usize) {
         self.leave_control();
@@ -131,8 +134,6 @@ impl App {
     pub fn add_profile(&mut self, at: usize, mut p: DocProfile) {
         self.leave_control();
         p.name = self.unique_name(&p.name);
-        let unused = theme::ACCENTS.iter().find(|(n, _)| self.doc.profiles.iter().all(|q| q.color != *n));
-        p.color = unused.unwrap_or(&theme::ACCENTS[self.doc.profiles.len() % theme::ACCENTS.len()]).0.into();
         self.doc.active = p.name.clone();
         self.renaming = Some((at, p.name.clone()));
         self.doc.profiles.insert(at, p);
@@ -193,7 +194,7 @@ impl App {
 
     // ------------------------------------------------------ bindings
 
-    pub fn select(&mut self, s: Selection) {
+    pub fn select(&mut self, s: Option<Slot>) {
         if s != self.selection {
             self.leave_control();
             self.selection = s;
@@ -373,31 +374,32 @@ impl App {
             self.undo();
         }
 
-        let accent = self.accent_of(self.current());
-        if accent != self.accent {
-            self.accent = accent;
-            theme::set_accent(ui.ctx(), accent);
-            ui.set_style(ui.ctx().global_style());
+        if !typing && self.recording.is_none() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.select(None);
         }
 
-        let side = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(14));
-        egui::Panel::left("sidebar")
-            .exact_size(232.0)
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(side)
-            .show(ui, |ui| self.sidebar(ui));
-        egui::Panel::right("inspector")
-            .exact_size(330.0)
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(side.inner_margin(Margin::same(20)))
-            .show(ui, |ui| self.inspector(ui));
-        egui::CentralPanel::default().frame(Frame::new().fill(theme::CANVAS).inner_margin(Margin::same(18))).show(
+        let bar = |fill, x| Frame::new().fill(fill).inner_margin(Margin::symmetric(x, 0));
+        egui::Panel::top("tabs").exact_size(54.0).frame(bar(theme::BAR, 20)).show(ui, |ui| self.tab_bar(ui));
+        egui::Panel::top("profile").exact_size(56.0).frame(bar(theme::PANEL, 20)).show(ui, |ui| self.profile_bar(ui));
+        if self.page == Page::Customize
+            && let Some(slot) = self.selection
+        {
+            egui::Panel::left("editor")
+                .exact_size(340.0)
+                .resizable(false)
+                .frame(Frame::new().fill(theme::PANEL).inner_margin(Margin::same(20)))
+                .show(ui, |ui| self.editor(ui, slot));
+        }
+        egui::CentralPanel::default().frame(Frame::new().fill(theme::BG).inner_margin(Margin::same(28))).show(
             ui,
             |ui| {
-                self.header(ui);
-                self.tablet_view(ui);
+                self.message(ui);
+                match self.page {
+                    Page::Customize => self.tablet_view(ui),
+                    Page::Pen => {
+                        ui.scope(|ui| self.pen_settings(ui));
+                    }
+                }
             },
         );
 
@@ -409,26 +411,11 @@ impl App {
         ui.ctx().request_repaint_after(POLL);
     }
 
-    fn header(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Artist 13.3 Pro V2").font(theme::medium(15.0)));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Pen settings").clicked() {
-                    self.select(Selection::Settings);
-                }
-                if ui
-                    .add_enabled(self.can_undo(), egui::Button::new("Undo"))
-                    .on_hover_text("Undo the last change (Ctrl+Z). Changes save by themselves.")
-                    .clicked()
-                {
-                    self.undo();
-                }
-            });
-        });
+    fn message(&self, ui: &mut egui::Ui) {
         if let Some(s) = &self.status
             && (s.error || s.at.elapsed() < Duration::from_secs(6))
         {
-            ui.label(RichText::new(&s.text).color(if s.error { theme::ERROR } else { theme::MUTED }));
+            ui.colored_label(if s.error { theme::ERROR } else { theme::MUTED }, &s.text);
         }
     }
 }

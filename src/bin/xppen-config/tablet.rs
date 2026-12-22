@@ -1,197 +1,186 @@
-//! The clickable wireframe of the tablet and pen.
+//! The outline of the tablet and pen, with what each control does in a box
+//! outside it.
+//!
+//! Everything sits on one grid of ten rows: keys 1-4, two for the dial, keys
+//! 5-8. A control, its line and its box share a row, so every line is
+//! straight, and all of them use the same stroke.
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, CursorIcon, Pos2, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind,
-    Vec2, WidgetInfo,
+    self, Align2, Color32, CornerRadius, CursorIcon, Painter, Pos2, Rect, Role, Sense, Shape, Stroke, StrokeKind, Vec2,
+    WidgetInfo,
 };
 
 use crate::app::App;
-use crate::binding::{Selection, Slot, pretty};
-use crate::theme::{self, CANVAS, ERROR, INK, LINE, MUTED, PANEL, TEXT, WELL, mix, paint_binding};
+use crate::binding::{Slot, pretty};
+use crate::theme::{self, ACCENT, ERROR, MUTED, OUTLINE, RAISED, TEXT};
 
-/// Drawing units: the tablet body is 100 wide.
-const W: f32 = 100.0;
-const H: f32 = 71.0;
+const STROKE: f32 = 1.5;
 
-/// Fill, outline and label colour of a control.
-struct Look {
-    fill: Color32,
-    line: Stroke,
-    label: Color32,
-}
+// Drawing units.
+const BOX_W: f32 = 30.0;
+const BOX_H: f32 = 3.9;
+const ROW: f32 = 5.0;
+const TABLET_X: f32 = BOX_W + 6.0;
+const TABLET_W: f32 = 98.0;
+const TABLET_H: f32 = 54.0;
+const PEN_X: f32 = TABLET_X + TABLET_W + 9.0;
+const PEN_BOX_X: f32 = PEN_X + 8.0;
+const W: f32 = PEN_BOX_X + BOX_W;
 
-fn look(accent: Color32, selected: bool, resp: &Response, error: bool) -> Look {
-    let hot = resp.hovered() || resp.has_focus();
-    let color = if error { ERROR } else { accent };
-    if selected {
-        Look { fill: color, line: Stroke::new(1.5, color), label: INK }
-    } else if hot {
-        Look { fill: mix(PANEL, color, 0.28), line: Stroke::new(1.8, color), label: TEXT }
-    } else {
-        let edge = if error { ERROR } else { mix(PANEL, accent, 0.62) };
-        Look { fill: PANEL, line: Stroke::new(1.4, edge), label: MUTED }
-    }
+const KEY_X: f32 = TABLET_X + 3.0;
+const KEY_W: f32 = 7.4;
+const DIAL_X: f32 = KEY_X + KEY_W / 2.0;
+const DIAL_R: f32 = 4.2;
+
+/// Every control and its row.
+const ROWS: [(Slot, usize); 12] = [
+    (Slot::Key(1), 0),
+    (Slot::Key(2), 1),
+    (Slot::Key(3), 2),
+    (Slot::Key(4), 3),
+    (Slot::DialCw, 4),
+    (Slot::DialCcw, 5),
+    (Slot::Key(5), 6),
+    (Slot::Key(6), 7),
+    (Slot::Key(7), 8),
+    (Slot::Key(8), 9),
+    (Slot::Pen2, 5),
+    (Slot::Pen1, 6),
+];
+
+fn row_y(row: usize) -> f32 {
+    2.0 + ROW * (row as f32 + 0.5)
 }
 
 impl App {
     pub fn tablet_view(&mut self, ui: &mut egui::Ui) {
         let avail = ui.available_rect_before_wrap();
-        ui.allocate_rect(avail, Sense::hover());
-        let scale = (avail.width() / W).min(avail.height() / H);
-        let origin = avail.center() - Vec2::new(W, H) * scale / 2.0;
+        let background = ui.allocate_rect(avail, Sense::click());
+        let scale = (avail.width() / W).min(avail.height() / TABLET_H).min(8.0);
+        let origin = avail.center() - Vec2::new(W, TABLET_H) * scale / 2.0;
         let pt = |x: f32, y: f32| origin + Vec2::new(x, y) * scale;
         let rect = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(pt(x, y), Vec2::new(w, h) * scale);
-        let cr = |r: f32| CornerRadius::same((r * scale).min(255.0) as u8);
-        let size = (1.95 * scale).clamp(10.0, 17.0);
-
-        let accent = self.accent_of(self.current());
-        let prof = self.profile().clone();
-        let sel = self.selection;
         let p = ui.painter_at(avail.expand(4.0));
+        let prof = self.profile().clone();
         let mut clicked = None;
-        let hit = |r: Rect, name: &str, tip: String| {
-            let resp = ui
-                .interact(r, ui.scope_id().with(name), Sense::click())
-                .on_hover_cursor(CursorIcon::PointingHand)
-                .on_hover_text(tip);
-            resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
-            resp
-        };
-        // Lead line from a control to its label.
-        let lead = |on: bool, pts: &[Pos2]| {
-            let c = if on { accent } else { LINE };
-            p.add(Shape::line(pts.to_vec(), Stroke::new(1.2, c)));
-            p.circle_filled(pts[pts.len() - 1], 2.4, c);
-        };
 
-        // Body and display.
-        let outline = Stroke::new(2.0, accent);
-        p.rect(rect(0.0, 0.0, W, 54.0), cr(2.6), PANEL, outline, StrokeKind::Inside);
-        let screen = rect(14.5, 3.0, 82.5, 48.0);
-        let resp = hit(screen, "Display", "Pen settings".into());
-        let on = sel == Selection::Settings || resp.has_focus();
-        let edge = if on { accent } else { mix(PANEL, accent, if resp.hovered() { 0.75 } else { 0.4 }) };
-        p.rect(screen, cr(0.7), WELL, Stroke::new(1.4, edge), StrokeKind::Inside);
-        if resp.clicked() {
-            clicked = Some(Selection::Settings);
-        }
-
-        let name = egui::text::LayoutJob {
-            wrap: egui::text::TextWrapping::truncate_at_width(38.0 * scale),
-            ..egui::text::LayoutJob::simple_singleline(prof.name.clone(), theme::medium(4.0 * scale), accent)
-        };
-        let g = p.layout_job(name);
-        p.galley(pt(93.5, 47.5) - g.size(), g, accent);
-
-        // Express keys: four above the dial, four below.
-        let label_x = 19.0;
-        let label_w = 44.0 * scale;
-        for n in 1..=8usize {
-            let y = if n <= 4 { 4.2 + (n - 1) as f32 * 4.8 } else { 32.4 + (n - 5) as f32 * 4.8 };
-            let slot = Slot::Key(n);
-            let value = slot.get(&prof);
-            let selected = sel == Selection::Key(n);
-            let r = rect(3.2, y, 8.0, 3.8);
-            let resp = hit(r.expand2(Vec2::new(0.45, 0.45) * scale), &slot.title(), pretty(value));
-            let l = look(accent, selected, &resp, self.error_for(slot).is_some());
-            p.rect(r, cr(0.8), l.fill, l.line, StrokeKind::Inside);
-            p.text(r.center(), Align2::CENTER_CENTER, n, theme::medium(size), l.label);
-            let cy = y + 1.9;
-            lead(selected, &[pt(11.2, cy), pt(17.0, cy)]);
-            let c = if selected || resp.hovered() { TEXT } else { MUTED };
-            paint_binding(&p, pt(label_x, cy), value, size, label_w, c);
-            if resp.clicked() {
-                clicked = Some(Selection::Key(n));
-            }
-        }
-
-        // Dial.
-        let center = pt(7.2, 27.35);
-        let radius = 4.0 * scale;
-        let selected = sel == Selection::Dial;
-        let resp = hit(Rect::from_center_size(center, Vec2::splat(radius * 2.0)), "Dial", "Turn the dial".into());
-        let err = self.error_for(Slot::DialCw).is_some() || self.error_for(Slot::DialCcw).is_some();
-        let l = look(accent, selected, &resp, err);
-        p.circle(center, radius, l.fill, l.line);
-        for i in 0..24 {
-            let a = i as f32 / 24.0 * std::f32::consts::TAU;
-            let d = Vec2::angled(a);
-            p.line_segment([center + d * radius * 0.76, center + d * radius * 0.88], Stroke::new(1.2, l.label));
-        }
-        p.circle_stroke(center, radius * 0.52, Stroke::new(1.4, l.label));
-        for (y, slot, dir) in [(25.4, Slot::DialCw, 1.0), (29.3, Slot::DialCcw, -1.0)] {
-            lead(selected, &[pt(11.4, 27.35 + (y - 27.35) * 0.45), pt(14.0, y), pt(17.0, y)]);
-            let c = if selected || resp.hovered() { TEXT } else { MUTED };
-            turn_arrow(&p, pt(label_x + 1.0, y), 0.95 * scale, dir, c);
-            paint_binding(&p, pt(label_x + 3.4, y), slot.get(&prof), size, label_w, c);
-        }
-        if resp.clicked() {
-            clicked = Some(Selection::Dial);
-        }
-
-        // Pen, lying below the tablet with its tip to the left.
-        let py = 65.0;
-        let resp = hit(rect(20.0, py - 2.0, 66.0, 4.0), "Pen", "Pen settings".into());
-        let hot = resp.hovered() || resp.has_focus() || sel == Selection::Settings;
-        let edge = Stroke::new(if hot { 2.0 } else { 1.5 }, if hot { accent } else { mix(CANVAS, accent, 0.62) });
-        p.add(Shape::convex_polygon(
+        // The device itself.
+        frame(&p, rect(TABLET_X, 0.0, TABLET_W, TABLET_H), 2.2 * scale, OUTLINE);
+        frame(&p, rect(TABLET_X + 13.4, 3.0, TABLET_W - 16.4, TABLET_H - 6.0), 0.6 * scale, OUTLINE);
+        let dial = pt(DIAL_X, (row_y(4) + row_y(5)) / 2.0);
+        p.circle_stroke(dial, DIAL_R * scale, Stroke::new(STROKE, OUTLINE));
+        p.circle_stroke(dial, DIAL_R * 0.55 * scale, Stroke::new(STROKE, OUTLINE));
+        let pen = |x: f32, y: f32| pt(PEN_X + x, y);
+        p.add(Shape::closed_line(
             vec![
-                pt(20.6, py - 0.25),
-                pt(27.5, py - 1.75),
-                pt(50.0, py - 2.0),
-                pt(84.0, py - 1.5),
-                pt(85.6, py - 0.8),
-                pt(85.6, py + 0.8),
-                pt(84.0, py + 1.5),
-                pt(50.0, py + 2.0),
-                pt(27.5, py + 1.75),
-                pt(20.6, py + 0.25),
+                pen(-0.9, 0.0),
+                pen(0.9, 0.0),
+                pen(1.6, 1.4),
+                pen(2.0, 28.0),
+                pen(1.8, 46.0),
+                pen(0.25, TABLET_H),
+                pen(-0.25, TABLET_H),
+                pen(-1.8, 46.0),
+                pen(-2.0, 28.0),
+                pen(-1.6, 1.4),
             ],
-            PANEL,
-            edge,
+            Stroke::new(STROKE, OUTLINE),
         ));
-        p.line_segment([pt(27.5, py - 1.75), pt(27.5, py + 1.75)], edge);
-        p.line_segment([pt(19.4, py), pt(20.6, py)], Stroke::new(2.0, edge.color));
-        if resp.clicked() {
-            clicked = Some(Selection::Settings);
-        }
-        for (slot, target, x, lx) in
-            [(Slot::Pen1, Selection::Pen1, 32.0, 12.0), (Slot::Pen2, Selection::Pen2, 40.0, 47.0)]
-        {
-            let selected = sel == target;
-            let value = slot.get(&prof);
-            let r = rect(x, py - 0.95, 6.4, 1.9);
-            let resp = hit(r.expand2(Vec2::new(0.5, 1.0) * scale), &slot.title(), pretty(value));
-            let l = look(accent, selected, &resp, self.error_for(slot).is_some());
-            p.rect(r, cr(0.95), l.fill, l.line, StrokeKind::Inside);
-            let ly = 58.6;
-            let c = if selected || resp.hovered() { TEXT } else { MUTED };
-            let mid = x + 3.2;
-            let w = paint_binding(&p, pt(lx, ly), value, size, 32.0 * scale, c) / scale;
-            // Label 1 sits left of its button, label 2 to the right.
-            let end = if slot == Slot::Pen1 { (lx + w + 1.2).min(mid) } else { lx - 1.6 };
-            lead(selected, &[pt(mid, py - 0.95), pt(mid, ly), pt(end, ly)]);
-            if resp.clicked() {
-                clicked = Some(target);
+        p.line_segment([pen(-1.8, 46.0), pen(1.8, 46.0)], Stroke::new(STROKE, OUTLINE));
+
+        // Controls. The highlighted ones go last so their lines end up on top.
+        let mut order = ROWS.map(|(slot, row)| {
+            let y = row_y(row);
+            let is_pen = matches!(slot, Slot::Pen1 | Slot::Pen2);
+            let bx = rect(if is_pen { PEN_BOX_X } else { 0.0 }, y - BOX_H / 2.0, BOX_W, BOX_H);
+            let part = match slot {
+                Slot::Key(_) => rect(KEY_X, y - 1.7, KEY_W, 3.4),
+                Slot::Pen1 | Slot::Pen2 => rect(PEN_X - 0.8, y - 1.9, 1.6, 3.8),
+                // Upper and lower half of the dial.
+                _ => rect(DIAL_X - DIAL_R, y - ROW / 2.0, DIAL_R * 2.0, ROW),
+            };
+            let id = ui.scope_id().with(slot.title());
+            let on_part = ui
+                .interact(part.expand(0.5 * scale), id.with("part"), Sense::CLICK)
+                .on_hover_cursor(CursorIcon::PointingHand);
+            let resp = ui.interact(bx, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, slot.title()));
+            if resp.clicked() || on_part.clicked() {
+                clicked = Some(slot);
             }
+            let hot = resp.hovered() || on_part.hovered() || resp.has_focus();
+            (slot, y, bx, part, hot)
+        });
+        order.sort_by_key(|(slot, _, _, _, hot)| (self.selection == Some(*slot), *hot));
+
+        let size = (2.3 * scale).clamp(10.0, 15.0);
+        for (slot, y, bx, part, hot) in order {
+            let selected = self.selection == Some(slot);
+            let color = match () {
+                _ if self.error_for(slot).is_some() => ERROR,
+                _ if selected => ACCENT,
+                _ if hot => TEXT,
+                _ => OUTLINE,
+            };
+            let line = Stroke::new(STROKE, color);
+            let end = match slot {
+                Slot::Key(n) => {
+                    frame(&p, part, 0.6 * scale, color);
+                    p.text(part.center(), Align2::CENTER_CENTER, n, theme::regular(size * 0.9), color);
+                    pt(KEY_X, y)
+                }
+                Slot::Pen1 | Slot::Pen2 => {
+                    frame(&p, part, 0.8 * scale, color);
+                    pt(PEN_X + 0.8, y)
+                }
+                _ => {
+                    let dy = ROW / 2.0;
+                    let edge = pt(DIAL_X - (DIAL_R * DIAL_R - dy * dy).sqrt(), y);
+                    if selected || hot {
+                        // Light up the half of the ring this direction stands for.
+                        let from = if slot == Slot::DialCw { std::f32::consts::PI } else { 0.0 };
+                        let arc = (0..=32).map(|i| {
+                            dial + Vec2::angled(from + i as f32 / 32.0 * std::f32::consts::PI) * DIAL_R * scale
+                        });
+                        p.add(Shape::line(arc.collect(), line));
+                    }
+                    edge
+                }
+            };
+            let side = if matches!(slot, Slot::Pen1 | Slot::Pen2) { bx.left_center() } else { bx.right_center() };
+            p.line_segment([side, end], line);
+
+            if selected || hot {
+                p.rect_filled(bx, theme::RADIUS, RAISED);
+            }
+            frame(&p, bx, 3.0, color);
+            let value = slot.get(&prof);
+            let mut text = pretty(value);
+            match slot {
+                Slot::DialCw => text = format!("Right: {text}"),
+                Slot::DialCcw => text = format!("Left: {text}"),
+                _ => {}
+            }
+            let ink = if selected || hot { TEXT } else { MUTED };
+            let g = theme::fit(&p, &text, theme::regular(size), ink, bx.width() - 1.6 * scale);
+            p.galley(bx.center() - g.size() / 2.0, g, ink);
         }
 
-        if let Some(s) = clicked {
-            self.select(s);
+        if clicked.is_some() {
+            self.select(clicked);
+        } else if background.clicked() {
+            self.select(None);
         }
     }
 }
 
-/// A three-quarter turn with an arrowhead; `dir` 1 is clockwise.
-fn turn_arrow(p: &egui::Painter, c: Pos2, r: f32, dir: f32, color: Color32) {
-    let at = |t: f32| {
-        // Ends at the upper right (clockwise) or upper left.
-        let a = -std::f32::consts::FRAC_PI_2 + dir * (1.1 - (1.0 - t) * 4.8);
-        (c + Vec2::angled(a) * r, Vec2::angled(a + dir * std::f32::consts::FRAC_PI_2))
-    };
-    p.add(Shape::line((0..=16).map(|i| at(i as f32 / 16.0).0).collect(), Stroke::new(1.5, color)));
-    let (tip, d) = at(1.0);
-    let s = r * 0.55;
-    let n = d.rot90();
-    p.add(Shape::convex_polygon(vec![tip + d * s, tip + n * s * 0.8, tip - n * s * 0.8], color, Stroke::NONE));
+fn frame(p: &Painter, r: Rect, radius: f32, color: Color32) {
+    p.rect_stroke(r, CornerRadius::same(radius.min(255.0) as u8), Stroke::new(STROKE, color), StrokeKind::Middle);
+}
+
+/// An X, used by the panel's close button.
+pub fn cross(p: &Painter, c: Pos2, r: f32, color: Color32) {
+    for d in [Vec2::new(r, r), Vec2::new(r, -r)] {
+        p.line_segment([c - d, c + d], Stroke::new(STROKE, color));
+    }
 }

@@ -31,7 +31,6 @@ tip_threshold = 0.0
 # ----------------------------------------------------------------------------
 [[profile]]
 name = "Drawing"
-color = "coral"       # in the settings app: coral amber mint sky violet rose
 
 [profile.buttons]
 1 = "b"              # brush
@@ -54,7 +53,6 @@ button2 = "pen:stylus2"
 # ----------------------------------------------------------------------------
 [[profile]]
 name = "Blender Sculpt"
-color = "sky"
 
 [profile.buttons]
 1 = "f"              # brush radius

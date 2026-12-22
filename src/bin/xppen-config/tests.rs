@@ -28,7 +28,7 @@ impl Ui {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, t).unwrap();
         }
-        let mut b = Harness::builder().with_size([1240.0, 740.0]).with_context_setup(theme::install);
+        let mut b = Harness::builder().with_size([1280.0, 760.0]).with_context_setup(theme::install);
         if std::env::var_os("SHOTS").is_some() {
             b = b.wgpu();
         }
@@ -39,6 +39,12 @@ impl Ui {
 
     fn click(&mut self, label: &str) {
         self.h.get_by_label(label).click();
+        self.h.run_steps(4);
+    }
+
+    fn pick(&mut self, profile: &str) {
+        self.click("Choose profile");
+        self.h.get_by_role_and_label(egui::Role::Button, profile).click();
         self.h.run_steps(4);
     }
 
@@ -74,7 +80,7 @@ impl Ui {
 #[test]
 fn opening_changes_nothing() {
     let mut ui = Ui::new();
-    for n in ["Key 5", "Dial", "Lower pen button", "Pen", "Key 1"] {
+    for n in ["Key 5", "Dial, clockwise", "Close", "Lower pen button", "Pen settings", "Customize", "Key 1"] {
         ui.click(n);
     }
     assert!(!ui.path().exists());
@@ -84,15 +90,15 @@ fn opening_changes_nothing() {
 fn picking_a_profile_saves_it_as_active() {
     let mut ui = Ui::new();
     ui.shot("1-drawing");
-    ui.click("Blender Sculpt");
+    ui.pick("Blender Sculpt");
     assert_eq!(ui.file().active, "Blender Sculpt");
     ui.click("Key 3");
     ui.h.hover_at(ui.h.get_by_label("Key 6").rect().center());
     ui.h.run_steps(3);
     ui.shot("2-blender");
-    ui.click("Dial");
+    ui.click("Dial, clockwise");
     ui.shot("3-dial");
-    ui.click("Pen");
+    ui.click("Pen settings");
     ui.shot("4-pen");
 }
 
@@ -126,13 +132,8 @@ fn record_presets_and_undo() {
 #[test]
 fn profile_menu() {
     let mut ui = Ui::new();
-    ui.click("Options for Drawing");
+    ui.click("Profile options");
     ui.shot("6-menu");
-    ui.click("Colour mint");
-    assert_eq!(ui.file().profiles[0].color, "mint");
-
-    let mut ui = Ui::new();
-    ui.click("Options for Drawing");
     ui.click("Duplicate");
     ui.type_text("Inking");
     ui.shot("7-rename");
@@ -142,7 +143,7 @@ fn profile_menu() {
     assert_eq!(f.active, "Inking");
     assert_eq!(f.profiles[1].button(3), "ctrl+z");
 
-    ui.click("Options for Inking");
+    ui.click("Profile options");
     ui.click("Delete");
     assert_eq!(ui.file().profile_names(), ["Drawing", "Blender Sculpt"]);
     ui.key(Modifiers::CTRL, Key::Z);
@@ -152,12 +153,13 @@ fn profile_menu() {
 #[test]
 fn unfinished_binding_never_reaches_the_file() {
     let mut ui = Ui::new();
-    ui.click("Blender Sculpt");
-    ui.h.state_mut().set_binding(Slot::Key(1), "exec:".into());
-    ui.h.run_steps(3);
+    ui.pick("Blender Sculpt");
+    ui.click("Key 1");
+    ui.click("What it does");
+    ui.click("Run a command");
     ui.shot("8-error");
     assert_eq!(ui.file().profiles[1].button(1), "f");
-    ui.click("Drawing");
+    ui.pick("Drawing");
     assert_eq!(ui.file().active, "Drawing");
     assert_eq!(ui.h.state().doc.profiles[1].button(1), "f");
 }
@@ -166,7 +168,7 @@ fn unfinished_binding_never_reaches_the_file() {
 fn broken_config_is_backed_up() {
     let mut ui = Ui::with_file(Some("not toml ["));
     assert_eq!(std::fs::read_to_string(ui.path()).unwrap(), "not toml [");
-    ui.click("Blender Sculpt");
+    ui.pick("Blender Sculpt");
     assert_eq!(ui.file().active, "Blender Sculpt");
     let bak = ui.path().with_extension("toml.bak");
     assert_eq!(std::fs::read_to_string(bak).unwrap(), "not toml [");
@@ -189,8 +191,8 @@ fn renaming_and_deleting_keep_switch_bindings_valid() {
 #[test]
 fn small_window() {
     let mut ui = Ui::new();
-    ui.h.set_size(egui::vec2(980.0, 580.0));
-    ui.h.run_steps(3);
+    ui.h.set_size(egui::vec2(1100.0, 640.0));
+    ui.click("Key 4");
     ui.shot("9-small");
 }
 

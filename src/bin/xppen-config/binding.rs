@@ -32,8 +32,8 @@ impl Slot {
     pub fn title(self) -> String {
         match self {
             Slot::Key(n) => format!("Key {n}"),
-            Slot::DialCw => "Turn clockwise".into(),
-            Slot::DialCcw => "Turn counter-clockwise".into(),
+            Slot::DialCw => "Dial, clockwise".into(),
+            Slot::DialCcw => "Dial, counter-clockwise".into(),
             Slot::Pen1 => "Lower pen button".into(),
             Slot::Pen2 => "Upper pen button".into(),
         }
@@ -58,16 +58,6 @@ impl Slot {
             Slot::Pen2 => &mut p.pen_button2,
         }
     }
-}
-
-/// What is highlighted on the drawing / shown in the editor.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Selection {
-    Key(usize),
-    Dial,
-    Pen1,
-    Pen2,
-    Settings,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
