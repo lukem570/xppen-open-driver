@@ -195,16 +195,16 @@ impl ConfigWatch {
 }
 
 /// Which profile is in use. Starts at the file's `active_profile`; bindings
-/// can switch it at runtime. A config reload only overrides the runtime choice
-/// when `active_profile` itself changed in the file (i.e. the GUI switched).
+/// can switch it at runtime. Reloading the file returns to its
+/// `active_profile`. The settings app follows runtime switches (through the
+/// state file) before it writes, so the two stay in step.
 struct ActiveProfile {
     index: usize,
-    file_active: String,
 }
 
 impl ActiveProfile {
     fn new(cfg: &Config) -> Self {
-        let a = Self { index: cfg.active, file_active: cfg.profiles[cfg.active].name.clone() };
+        let a = Self { index: cfg.active };
         a.publish(cfg, false);
         a
     }
@@ -214,15 +214,8 @@ impl ActiveProfile {
     }
 
     fn reload(&mut self, old: &Config, new: &Config) {
-        let new_file_active = new.profiles[new.active].name.clone();
-        let current = self.name(old).to_string();
-        self.index = if new_file_active != self.file_active {
-            new.active
-        } else {
-            new.profile_index(&current).unwrap_or(new.active)
-        };
-        self.file_active = new_file_active;
-        let changed = self.name(new) != current;
+        let changed = self.name(old) != new.profiles[new.active].name;
+        self.index = new.active;
         if changed {
             info!("profile: {}", self.name(new));
         }

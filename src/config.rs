@@ -47,6 +47,7 @@ struct RawPen {
 #[serde(deny_unknown_fields)]
 struct RawProfile {
     name: String,
+    color: Option<String>,
     #[serde(default)]
     buttons: BTreeMap<String, String>,
     #[serde(default)]
@@ -77,6 +78,8 @@ struct RawProfilePen {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocProfile {
     pub name: String,
+    /// Colour name shown in the settings app; empty = pick one automatically.
+    pub color: String,
     /// Key = express key number (1-based). Missing = "none".
     pub buttons: BTreeMap<usize, String>,
     pub dial_cw: String,
@@ -91,6 +94,7 @@ impl DocProfile {
     pub fn empty(name: &str) -> Self {
         DocProfile {
             name: name.to_string(),
+            color: String::new(),
             buttons: BTreeMap::new(),
             dial_cw: "none".into(),
             dial_ccw: "none".into(),
@@ -182,8 +186,9 @@ impl Document {
                 if profiles.iter().any(|q: &DocProfile| q.name == name) {
                     bail!("two profiles are named '{name}'");
                 }
-                let prof = DocProfile::from_raw(name.clone(), p.buttons, p.dial, p.pen.button1, p.pen.button2)
+                let mut prof = DocProfile::from_raw(name.clone(), p.buttons, p.dial, p.pen.button1, p.pen.button2)
                     .with_context(|| format!("in profile '{name}'"))?;
+                prof.color = p.color.unwrap_or_default();
                 profiles.push(prof);
             }
         }
@@ -277,7 +282,11 @@ impl Document {
             toml::Value::Float(self.tip_threshold as f64)
         );
         for p in &self.profiles {
-            out += &format!("\n[[profile]]\nname = {}\n\n[profile.buttons]\n", q(&p.name));
+            out += &format!("\n[[profile]]\nname = {}\n", q(&p.name));
+            if !p.color.is_empty() {
+                out += &format!("color = {}\n", q(&p.color));
+            }
+            out += "\n[profile.buttons]\n";
             for (n, v) in &p.buttons {
                 out += &format!("{n} = {}\n", q(v));
             }
@@ -450,6 +459,7 @@ mod tests {
         d.profiles[0].pen_button1 = "mouse:right".into();
         d.profiles.push(DocProfile::empty("Third \"one\""));
         d.active = "Third \"one\"".into();
+        d.profiles[1].color = "mint".into();
         d.rotation = 90;
         for t in [0.0, 0.05] {
             d.tip_threshold = t;

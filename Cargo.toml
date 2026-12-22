@@ -25,5 +25,9 @@ path = "src/main.rs"
 
 [[bin]]
 name = "xppen-config"
-path = "src/bin/xppen-config.rs"
+path = "src/bin/xppen-config/main.rs"
 required-features = ["gui"]
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu", "snapshot"] }
+tempfile = "3.27.0"

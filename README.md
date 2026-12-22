@@ -55,36 +55,32 @@ remove it.
 
 ## Settings app
 
-`xppen-config` opens a settings window built around a wireframe drawing of
-the tablet. Every key, the dial and the two pen buttons are drawn with their
-current binding next to them.
+`xppen-config` shows a wireframe of the tablet with what each control does
+written next to it.
 
-* **Click a control on the drawing** to change what it does: a keyboard
-  shortcut (press **Record** and type it, or pick a preset for General,
-  Krita or Blender), a mouse button, scrolling, a native pen button,
-  switching profile, or a shell command. Clicking the dial lets you set
-  clockwise and counter-clockwise separately.
-* **Click the screen or the pen body** for orientation (left-handed use)
-  and tip threshold. These are shared by all profiles.
-* **Profiles** are named sets of bindings, for example *Drawing* and
-  *Blender Sculpt*, both built in. The tabs along the top choose which one
-  you're editing. **New**, **Duplicate**, **Rename** (or double-click a tab)
-  and **Delete** manage them. **Use this profile** makes the one you're
-  editing active and saves, so the driver switches to it immediately. A green
-  underline marks the active profile.
-* The top bar shows whether the driver is running, with Start, Stop and
-  Restart buttons and a "Start at login" toggle.
-
-Saving writes `~/.config/xppen-driver/config.toml`. The running driver picks
-up the change without restarting.
+* **Change a control:** click a key, the dial or a pen button, then choose
+  what it does on the right: a keyboard shortcut (click the box and press it,
+  type it, or pick a common one), a mouse click, scrolling, a pen button,
+  switching profile, or a shell command.
+* **Profiles** are named sets of bindings, listed on the left. The selected
+  profile is the one the tablet uses, so clicking a profile switches the
+  tablet too. The `...` menu on a profile renames, duplicates, recolours or
+  deletes it. Double-clicking also renames.
+* **Pen settings** (orientation and the pressure needed to touch) apply to
+  every profile.
+* **Saving is automatic.** Changes go to `~/.config/xppen-driver/config.toml`
+  and the running driver reloads it. Undo (Ctrl+Z) steps back. Comments in a
+  hand-written file are not kept.
+* **Driver status** is at the bottom left. Click it to start, stop or restart
+  the driver, or to start it at login.
 
 ### Switching profiles from the tablet
 
-Bind any key to **Switch profile**, which saves as `profile:next`,
+Set any control to **Switch profile**, which saves as `profile:next`,
 `profile:previous` or `profile:<name>`. Both built-in profiles put
-"next profile" on key 8. A desktop notification shows the new profile's name.
-A switch made from the tablet lasts until the driver restarts or you pick a
-profile in the settings app.
+"next profile" on key 8. A desktop notification shows the new profile's name,
+and the settings app follows. A switch made only from the tablet lasts until
+the driver restarts or the config file changes.
 
 To add it to your app launcher:
 
@@ -125,6 +121,7 @@ rotation = 180           # left-handed
 
 [[profile]]
 name = "Drawing"
+color = "coral"          # settings app: coral amber mint sky violet rose
 [profile.buttons]
 1 = "ctrl+z"
 2 = "space"              # held for as long as the key is held
@@ -162,3 +159,11 @@ to check.
   tablet or the settings app.
 * After the driver exits, the tablet stays in raw mode until it's replugged,
   so its buttons do nothing until then.
+
+## Development
+
+`cargo test` also drives the settings window offscreen. Set `SHOTS=<folder>`
+to save screenshots of it.
+
+The settings app embeds Noto Sans, licensed under the SIL Open Font License
+(`assets/NotoSans-OFL.txt`).
