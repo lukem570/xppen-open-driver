@@ -77,6 +77,30 @@ impl Ui {
     }
 }
 
+/// Regenerates the README's pictures: `README_SHOTS=docs cargo test readme`.
+#[test]
+fn readme_screenshots() {
+    let Some(out) = std::env::var_os("README_SHOTS") else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::builder()
+        .with_size([1240.0, 700.0])
+        .with_pixels_per_point(2.0)
+        .with_context_setup(theme::install)
+        .wgpu()
+        .build_ui_state(|ui, app: &mut App| app.draw(ui), App::new(dir.path().join("config.toml")));
+    h.state_mut().service.loaded = true;
+    h.state_mut().service.active = "active".into();
+    for (name, slot) in [("main", None), ("edit", Some(Slot::Key(3)))] {
+        h.state_mut().select(slot);
+        h.remove_cursor();
+        h.run_steps(3);
+        // The harness leaves an 8 point margin around the window.
+        let img = h.render().unwrap();
+        let img = image::imageops::crop_imm(&img, 16, 16, img.width() - 32, img.height() - 32).to_image();
+        img.save(std::path::Path::new(&out).join(format!("{name}.png"))).unwrap();
+    }
+}
+
 #[test]
 fn opening_changes_nothing() {
     let mut ui = Ui::new();

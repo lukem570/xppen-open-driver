@@ -30,4 +30,5 @@ required-features = ["gui"]
 
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["wgpu", "snapshot"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 tempfile = "3.27.0"

@@ -2,6 +2,22 @@
 //!
 //! Layout recovered by reverse engineering XP-Pen's Linux driver 4.0.21
 //! (`CUSBTablet::InitTablet`, `CParseTabletData::ParseData`).
+//!
+//! The kernel's `hid-uclogic` doesn't know the Artist 13.3 Pro V2, so
+//! `hid-generic` handles it in a fallback mode where the keys send fixed
+//! shortcuts. Reading string descriptor 100 switches it to raw mode; the reply
+//! carries the maximum X, Y and pressure and the resolution. It stays in raw
+//! mode until it is unplugged.
+//!
+//! Raw reports have report ID `0x02`. Byte 1 is the kind of report:
+//!
+//! * `0xF0`: express keys and dial. Bytes 2-6 are one bit per key. Byte 7 is
+//!   the dial: `01` is clockwise, `02`/`FF` is counter-clockwise.
+//! * `(b1 & 0x30) == 0x20`: pen. The low nibble of byte 1 is tip, barrel 1,
+//!   barrel 2 and eraser. X is `b2 b3 b10` and Y is `b4 b5 b11`,
+//!   little-endian. Pressure is `b6`, `b7 & 0x1f` and `b13 & 7`. Tilt X and Y
+//!   are `b8` and `b9`, signed.
+//! * `0xC0`: the pen left proximity. `0xF6`: pen identification.
 
 /// XP-Pen / Hanvon Ugee USB vendor id.
 pub const VENDOR_ID: u16 = 0x28bd;
