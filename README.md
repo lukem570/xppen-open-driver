@@ -56,9 +56,9 @@ remove it.
 ## Settings app
 
 `xppen-config` shows an outline of the tablet and pen. What each control does
-is written in a box beside it, joined by a line.
+is written beside it, joined by a line.
 
-* **Change a control:** click its box, or the control itself. A panel opens on
+* **Change a control:** click its label, or the control itself. A panel opens on
   the left where you choose what it does: a keyboard shortcut (click the box
   and press it, type it, or pick a common one), a mouse click, scrolling, a pen
   button, switching profile, or a shell command. Esc or the X closes the panel.
