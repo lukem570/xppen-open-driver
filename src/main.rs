@@ -9,6 +9,7 @@ use log::{error, info, warn};
 
 use xppen_driver::config::{self, Config};
 use xppen_driver::action::ProfileSwitch;
+use xppen_driver::mapping;
 use xppen_driver::output::{self, Output};
 use xppen_driver::protocol::{self, parse_report, Report};
 use xppen_driver::usb::{Packet, Tablet};
@@ -246,6 +247,35 @@ impl ActiveProfile {
     }
 }
 
+/// Logs the first report of each kind, so the log shows whether the pen and
+/// the keys reach the driver at all.
+#[derive(Default)]
+struct Seen {
+    pen: bool,
+    pad: bool,
+    unknown: u8,
+}
+
+impl Seen {
+    fn note(&mut self, report: &Report, raw: &[u8]) {
+        match report {
+            Report::Pen(_) if !self.pen => {
+                self.pen = true;
+                info!("receiving pen reports");
+            }
+            Report::Pad(_) if !self.pad => {
+                self.pad = true;
+                info!("receiving key and dial reports");
+            }
+            Report::Unknown if self.unknown < 5 => {
+                self.unknown += 1;
+                warn!("unrecognised report: {raw:02x?}");
+            }
+            _ => {}
+        }
+    }
+}
+
 fn run(pid: u16, cfg_path: &Path, stop: &AtomicBool) -> Result<()> {
     let (mut cfg, mut watch) = ConfigWatch::load(cfg_path);
     let mut active = ActiveProfile::new(&cfg);
@@ -272,7 +302,11 @@ fn run(pid: u16, cfg_path: &Path, stop: &AtomicBool) -> Result<()> {
 
         let rotation = cfg.rotation;
         let mut out = Output::new(tablet.info.params, rotation, "xppen-driver")?;
+        if let Some(event) = out.pen_event() {
+            mapping::map_pen_to_screen(event, tablet.info.params);
+        }
         let rx = tablet.stream();
+        let mut seen = Seen::default();
         info!("driver active, profile '{}'", active.name(&cfg));
 
         loop {
@@ -290,7 +324,9 @@ fn run(pid: u16, cfg_path: &Path, stop: &AtomicBool) -> Result<()> {
             match rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(Packet::Data(d)) => {
                     let profile = &cfg.profiles[active.index];
-                    if let Err(e) = out.handle(&parse_report(&d), &cfg, profile) {
+                    let report = parse_report(&d);
+                    seen.note(&report, &d);
+                    if let Err(e) = out.handle(&report, &cfg, profile) {
                         warn!("emitting events: {e:#}");
                     }
                     if let Some(req) = out.take_profile_request() {

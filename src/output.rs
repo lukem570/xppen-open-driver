@@ -134,6 +134,16 @@ impl Output {
         })
     }
 
+    /// Event node of the pen device, such as `event22`.
+    pub fn pen_event(&mut self) -> Option<String> {
+        self.pen
+            .enumerate_dev_nodes_blocking()
+            .ok()?
+            .flatten()
+            .filter_map(|p| p.file_name()?.to_str().map(str::to_string))
+            .find(|n| n.starts_with("event"))
+    }
+
     /// Process one report using the bindings of `profile`.
     pub fn handle(&mut self, report: &Report, cfg: &Config, profile: &Profile) -> Result<()> {
         match report {

@@ -5,9 +5,10 @@
 //!
 //! The kernel's `hid-uclogic` doesn't know the Artist 13.3 Pro V2, so
 //! `hid-generic` handles it in a fallback mode where the keys send fixed
-//! shortcuts. Reading string descriptor 100 switches it to raw mode; the reply
-//! carries the maximum X, Y and pressure and the resolution. It stays in raw
-//! mode until it is unplugged.
+//! shortcuts. Writing [`START_RAW_MODE`] to the interrupt OUT endpoint
+//! (interface 2) switches it to raw mode. String descriptor 100 then gives the
+//! maximum X, Y and pressure and the resolution. It stays in raw mode until it
+//! is unplugged.
 //!
 //! Raw reports have report ID `0x02`. Byte 1 is the kind of report:
 //!
@@ -24,9 +25,17 @@ pub const VENDOR_ID: u16 = 0x28bd;
 /// Artist 13.3 Pro V2.
 pub const PRODUCT_ID: u16 = 0x096e;
 
-/// Reading this USB string descriptor switches the tablet from its fallback
-/// "keyboard + mouse" mode into raw report mode. Its body holds the tablet
-/// parameters.
+/// Switches the tablet from its fallback "keyboard + mouse" mode to raw
+/// reports. The third byte is the mode; XP-Pen's device table has 4 for the
+/// Artist 13.3 Pro V2.
+pub const START_RAW_MODE: [u8; 10] = [0x02, 0xb0, 0x04, 0, 0, 0, 0, 0, 0, 0];
+
+/// Whether a report is the tablet's answer to [`START_RAW_MODE`].
+pub fn is_start_reply(r: &[u8]) -> bool {
+    r.len() >= 2 && r[0] == 0x02 && r[1] == 0xb0
+}
+
+/// USB string descriptor that holds the tablet parameters.
 pub const MAGIC_STRING_INDEX: u8 = 100;
 
 /// Resolution the official driver assumes when the tablet reports 0 (lines per inch).
@@ -230,6 +239,14 @@ mod tests {
             parse_report(&[0x06, 0x80, 0x00, 0x01, 0x00]),
             Report::Pad(PadReport { buttons: 0x01_0080, dial: 0, dial2: 0 })
         );
+    }
+
+    #[test]
+    fn start_reply_is_not_input() {
+        let r = [0x02, 0xb0, 0x04, 0x01, 0, 0, 0, 0, 0, 0];
+        assert!(is_start_reply(&r));
+        assert!(!is_start_reply(&[0x02, 0xf0, 0, 0]));
+        assert_eq!(parse_report(&r), Report::Unknown);
     }
 
     #[test]

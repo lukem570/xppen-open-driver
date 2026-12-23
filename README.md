@@ -3,7 +3,7 @@
 Open-source Linux driver for the **XP-Pen Artist 13.3 Pro V2**, with a settings
 app for the express keys, dial and pen buttons. For Wayland and X11.
 
-> Early version. The driver has not been tested on a real tablet yet.
+> Early version, still being tested on a real tablet.
 
 ![Settings app](docs/main.png)
 
@@ -23,8 +23,9 @@ cd xppen-open-driver
 ./install.sh
 ```
 
-Then open **XP-Pen Tablet Settings** from your app menu. Map the pen to the
-tablet's screen in your desktop's drawing tablet settings.
+Then open **XP-Pen Tablet Settings** from your app menu. On KDE Plasma the pen
+is mapped to the tablet's screen automatically. On other desktops, choose the
+screen in the drawing tablet settings.
 
 Run `./install.sh` again to update, or `./install.sh --uninstall` to remove it.
 

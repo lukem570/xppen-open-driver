@@ -3,13 +3,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use log::{debug, info, warn};
 use rusb::{Context, DeviceHandle, Direction, TransferType, UsbContext};
 
-use crate::protocol::{TabletParams, MAGIC_STRING_INDEX};
+use crate::protocol::{is_start_reply, TabletParams, MAGIC_STRING_INDEX, START_RAW_MODE};
 
 const TIMEOUT: Duration = Duration::from_millis(1000);
 const READ_TIMEOUT: Duration = Duration::from_millis(200);
@@ -65,9 +65,19 @@ impl Tablet {
         let config = device.active_config_descriptor()?;
         let mut interfaces = Vec::new();
         let mut endpoints = Vec::new();
+        // Interrupt OUT endpoint and the IN endpoint of the same interface.
+        let mut command = None;
         for iface in config.interfaces() {
             let Some(alt) = iface.descriptors().next() else { continue };
             interfaces.push(alt.interface_number());
+            let interrupt = |dir| {
+                alt.endpoint_descriptors()
+                    .find(|ep| ep.direction() == dir && ep.transfer_type() == TransferType::Interrupt)
+                    .map(|ep| ep.address())
+            };
+            if let (Some(out), Some(reply)) = (interrupt(Direction::Out), interrupt(Direction::In)) {
+                command = Some((out, reply));
+            }
             for ep in alt.endpoint_descriptors() {
                 if ep.direction() == Direction::In && ep.transfer_type() == TransferType::Interrupt {
                     endpoints.push((ep.address(), (ep.max_packet_size() as usize).max(64)));
@@ -108,7 +118,11 @@ impl Tablet {
         let product = read_str(desc.product_string_index());
         let serial = read_str(desc.serial_number_string_index());
 
-        // The magic request. Binary payload, so do the GET_DESCRIPTOR by hand.
+        if let Some((out, reply)) = command {
+            start_raw_mode(&handle, out, reply)?;
+        }
+
+        // The parameter string. Binary payload, so do the GET_DESCRIPTOR by hand.
         let lang_id = lang.map(|l| l.lang_id()).unwrap_or(0x0409);
         let mut buf = [0u8; 256];
         let n = handle
@@ -120,7 +134,7 @@ impl Tablet {
                 &mut buf,
                 TIMEOUT,
             )
-            .context("reading parameter string 100 (mode switch)")?;
+            .context("reading parameter string 100")?;
         let raw_params = buf[..n].get(2..).unwrap_or(&[]).to_vec();
         let params = TabletParams::parse(&raw_params)
             .ok_or_else(|| anyhow!("tablet returned a short parameter block: {:02x?}", &buf[..n]))?;
@@ -169,6 +183,26 @@ impl Tablet {
         }
         rx
     }
+}
+
+/// Tell the tablet to send raw reports and wait for it to agree.
+fn start_raw_mode(handle: &DeviceHandle<Context>, out: u8, reply: u8) -> Result<()> {
+    handle.write_interrupt(out, &START_RAW_MODE, TIMEOUT).context("sending the start command")?;
+    let deadline = Instant::now() + Duration::from_millis(500);
+    let mut buf = [0u8; 64];
+    while Instant::now() < deadline {
+        match handle.read_interrupt(reply, &mut buf, READ_TIMEOUT) {
+            Ok(n) if is_start_reply(&buf[..n]) => {
+                debug!("start command acknowledged: {:02x?}", &buf[..n]);
+                return Ok(());
+            }
+            Ok(_) | Err(rusb::Error::Timeout) | Err(rusb::Error::Interrupted) => {}
+            Err(e) => return Err(e).context("waiting for the start command's reply"),
+        }
+    }
+    // Seen on a real Artist 13.3 Pro V2. XP-Pen's driver carries on too.
+    debug!("no reply to the start command");
+    Ok(())
 }
 
 impl Drop for Tablet {
