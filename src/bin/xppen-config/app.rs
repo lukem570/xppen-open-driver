@@ -14,6 +14,8 @@ use crate::theme;
 
 const UNDO_LIMIT: usize = 100;
 const POLL: Duration = Duration::from_secs(2);
+/// The driver notices a new config file within this time.
+const DRIVER_LAG: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -45,12 +47,15 @@ pub struct App {
     pub preset_group: usize,
     pub status: Option<Status>,
     pub service: ServiceState,
+    /// Where the driver writes the name of the profile it is using.
+    state: Option<PathBuf>,
     last_running: Option<String>,
+    wrote: Option<Instant>,
     polled: Instant,
 }
 
 impl App {
-    pub fn new(path: PathBuf) -> Self {
+    pub fn new(path: PathBuf, state: Option<PathBuf>) -> Self {
         let file_text = std::fs::read_to_string(&path).ok();
         let mut status = None;
         let mut backup_first = false;
@@ -86,11 +91,18 @@ impl App {
             renaming: None,
             preset_group: 0,
             status,
+            state,
             last_running: None,
+            wrote: None,
             service,
             polled: Instant::now(),
         };
-        app.follow_driver();
+        if app.service.active == "active" {
+            app.follow_driver();
+        } else {
+            // Left over from an earlier run.
+            app.last_running = app.read_state();
+        }
         app
     }
 
@@ -263,6 +275,7 @@ impl App {
             return;
         }
         self.backup_first = false;
+        self.wrote = Some(Instant::now());
         let rotated = self.doc.rotation != self.saved.rotation;
         let old = std::mem::replace(&mut self.saved, self.doc.clone());
         self.file_text = Some(text);
@@ -290,20 +303,32 @@ impl App {
         self.service = query_service();
     }
 
-    /// If the profile was switched from the tablet, show that one.
+    fn read_state(&self) -> Option<String> {
+        let name = std::fs::read_to_string(self.state.as_ref()?).ok()?;
+        Some(name.trim().to_string()).filter(|n| !n.is_empty())
+    }
+
+    /// If the profile was switched from the tablet, show that one. Runs every
+    /// frame, so an edit can't be saved under the profile the tablet just left.
     fn follow_driver(&mut self) {
-        let running = self.service.running_profile.clone();
+        // Right after we write the file the driver may still report the
+        // profile it is about to leave.
+        if self.wrote.is_some_and(|t| t.elapsed() < DRIVER_LAG) || self.renaming.is_some() {
+            return;
+        }
+        let running = self.read_state();
         if running == self.last_running {
             return;
         }
         self.last_running = running.clone();
-        if let Some(name) = running
-            && self.renaming.is_none()
-            && self.doc.profiles.iter().any(|p| p.name == name)
-        {
-            self.saved.active = name.clone();
-            self.doc.active = name;
+        let Some(name) = running else { return };
+        if name == self.doc.active || !self.doc.profiles.iter().any(|p| p.name == name) {
+            return;
         }
+        self.leave_control();
+        self.doc.active = name.clone();
+        // The switch itself is not an unsaved change; real edits still are.
+        self.saved.active = name;
     }
 
     fn poll(&mut self) {
@@ -315,7 +340,6 @@ impl App {
         if self.recording.is_some() || self.doc != self.saved {
             return;
         }
-        self.follow_driver();
         // Pick up edits made to the file by hand.
         if let Ok(text) = std::fs::read_to_string(&self.path)
             && self.file_text.as_ref() != Some(&text)
@@ -367,6 +391,7 @@ impl App {
     // -------------------------------------------------------- layout
 
     pub fn draw(&mut self, ui: &mut egui::Ui) {
+        self.follow_driver();
         self.poll();
         self.handle_recording(ui);
         let typing = ui.ctx().text_edit_focused();

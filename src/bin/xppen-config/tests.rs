@@ -32,7 +32,7 @@ impl Ui {
         if std::env::var_os("SHOTS").is_some() {
             b = b.wgpu();
         }
-        let mut h = b.build_ui_state(|ui, app: &mut App| app.draw(ui), App::new(path));
+        let mut h = b.build_ui_state(|ui, app: &mut App| app.draw(ui), App::new(path, Some(dir.path().join("state"))));
         h.run_steps(3);
         Ui { h, dir }
     }
@@ -87,7 +87,7 @@ fn readme_screenshots() {
         .with_pixels_per_point(2.0)
         .with_context_setup(theme::install)
         .wgpu()
-        .build_ui_state(|ui, app: &mut App| app.draw(ui), App::new(dir.path().join("config.toml")));
+        .build_ui_state(|ui, app: &mut App| app.draw(ui), App::new(dir.path().join("config.toml"), None));
     h.state_mut().service.loaded = true;
     h.state_mut().service.active = "active".into();
     for (name, slot) in [("main", None), ("edit", Some(Slot::Key(3)))] {
@@ -124,6 +124,44 @@ fn picking_a_profile_saves_it_as_active() {
     ui.shot("3-dial");
     ui.click("Pen settings");
     ui.shot("4-pen");
+}
+
+/// The driver reports a switch made on the tablet.
+fn tablet_switches(ui: &mut Ui, profile: &str) {
+    std::thread::sleep(std::time::Duration::from_millis(750));
+    std::fs::write(ui.dir.path().join("state"), profile).unwrap();
+    ui.h.run_steps(2);
+}
+
+#[test]
+fn follows_a_switch_made_on_the_tablet() {
+    let mut ui = Ui::new();
+    tablet_switches(&mut ui, "Blender Sculpt");
+    assert_eq!(ui.h.state().doc.active, "Blender Sculpt");
+    assert!(!ui.path().exists(), "following is not an edit");
+    assert!(!ui.h.state().can_undo());
+
+    // An edit now goes to that profile and doesn't switch the tablet back.
+    ui.click("Key 2");
+    ui.click("Redo");
+    let f = ui.file();
+    assert_eq!((f.active.as_str(), f.profiles[1].button(2)), ("Blender Sculpt", "ctrl+shift+z"));
+    assert_eq!(f.profiles[0].button(2), "e");
+
+    // Also with an unfinished binding on screen.
+    ui.h.state_mut().set_binding(Slot::Key(2), "exec:".into());
+    tablet_switches(&mut ui, "Drawing");
+    assert_eq!(ui.h.state().doc.active, "Drawing");
+    assert_eq!(ui.h.state().doc.profiles[1].button(2), "ctrl+shift+z");
+}
+
+#[test]
+fn a_late_report_does_not_undo_a_pick_in_the_window() {
+    let mut ui = Ui::new();
+    ui.pick("Blender Sculpt");
+    std::fs::write(ui.dir.path().join("state"), "Drawing").unwrap();
+    ui.h.run_steps(2);
+    assert_eq!(ui.h.state().doc.active, "Blender Sculpt");
 }
 
 #[test]

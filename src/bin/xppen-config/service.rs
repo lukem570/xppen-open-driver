@@ -2,8 +2,6 @@
 
 use std::process::Command;
 
-use xppen_driver::config;
-
 pub const SERVICE: &str = "xppen-driver";
 
 #[derive(Default, Clone)]
@@ -11,8 +9,6 @@ pub struct ServiceState {
     pub loaded: bool,
     pub active: String,
     pub enabled: bool,
-    /// Profile the running driver reports it is using.
-    pub running_profile: Option<String>,
 }
 
 pub fn systemctl(args: &[&str]) -> Result<String, String> {
@@ -35,12 +31,6 @@ pub fn query_service() -> ServiceState {
                 _ => {}
             }
         }
-    }
-    if st.active == "active" {
-        st.running_profile = config::state_path()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
     }
     st
 }

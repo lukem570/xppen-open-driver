@@ -173,7 +173,7 @@ impl ConfigWatch {
 
     /// Returns a new config if the file changed and parses cleanly.
     fn poll(&mut self) -> Option<Config> {
-        if self.last_check.elapsed() < Duration::from_secs(1) {
+        if self.last_check.elapsed() < Duration::from_millis(250) {
             return None;
         }
         self.last_check = Instant::now();

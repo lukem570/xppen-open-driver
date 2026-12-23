@@ -31,7 +31,28 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::install(&cc.egui_ctx);
-            Ok(Box::new(app::App::new(xppen_driver::config::default_path())))
+            let state = xppen_driver::config::state_path();
+            if let Some(path) = state.clone() {
+                repaint_on_change(path, cc.egui_ctx.clone());
+            }
+            Ok(Box::new(app::App::new(xppen_driver::config::default_path(), state)))
         }),
     )
+}
+
+/// Wake the window when the driver reports another profile.
+fn repaint_on_change(path: std::path::PathBuf, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let mut last = std::fs::read(&path).ok();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let now = std::fs::read(&path).ok();
+            if now != last {
+                last = now;
+                ctx.request_repaint();
+                // Again once the window no longer ignores the driver after a save.
+                ctx.request_repaint_after(std::time::Duration::from_millis(800));
+            }
+        }
+    });
 }
