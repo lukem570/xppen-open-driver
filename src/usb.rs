@@ -73,14 +73,17 @@ impl Tablet {
             let interrupt = |dir| {
                 alt.endpoint_descriptors()
                     .find(|ep| ep.direction() == dir && ep.transfer_type() == TransferType::Interrupt)
-                    .map(|ep| ep.address())
+                    .map(|ep| (ep.address(), ep.max_packet_size() as usize))
             };
-            if let (Some(out), Some(reply)) = (interrupt(Direction::Out), interrupt(Direction::In)) {
+            if let (Some((out, _)), Some(reply)) = (interrupt(Direction::Out), interrupt(Direction::In)) {
                 command = Some((out, reply));
             }
             for ep in alt.endpoint_descriptors() {
                 if ep.direction() == Direction::In && ep.transfer_type() == TransferType::Interrupt {
-                    endpoints.push((ep.address(), (ep.max_packet_size() as usize).max(64)));
+                    // Read exactly one packet at a time. Reports fill the whole
+                    // packet, so asking for more makes USB join several
+                    // reports together until they overflow and are lost.
+                    endpoints.push((ep.address(), ep.max_packet_size() as usize));
                 }
             }
         }
@@ -186,10 +189,10 @@ impl Tablet {
 }
 
 /// Tell the tablet to send raw reports and wait for it to agree.
-fn start_raw_mode(handle: &DeviceHandle<Context>, out: u8, reply: u8) -> Result<()> {
+fn start_raw_mode(handle: &DeviceHandle<Context>, out: u8, (reply, size): (u8, usize)) -> Result<()> {
     handle.write_interrupt(out, &START_RAW_MODE, TIMEOUT).context("sending the start command")?;
     let deadline = Instant::now() + Duration::from_millis(500);
-    let mut buf = [0u8; 64];
+    let mut buf = vec![0u8; size];
     while Instant::now() < deadline {
         match handle.read_interrupt(reply, &mut buf, READ_TIMEOUT) {
             Ok(n) if is_start_reply(&buf[..n]) => {
@@ -200,7 +203,7 @@ fn start_raw_mode(handle: &DeviceHandle<Context>, out: u8, reply: u8) -> Result<
             Err(e) => return Err(e).context("waiting for the start command's reply"),
         }
     }
-    // Seen on a real Artist 13.3 Pro V2. XP-Pen's driver carries on too.
+    // XP-Pen's driver carries on in this case too.
     debug!("no reply to the start command");
     Ok(())
 }
