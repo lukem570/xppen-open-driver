@@ -4,7 +4,7 @@ After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
-ExecStart=%h/.cargo/bin/xppen-driver run
+ExecStart=%h/.local/bin/xppen-driver run
 Restart=on-failure
 RestartSec=3
 

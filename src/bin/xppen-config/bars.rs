@@ -147,7 +147,7 @@ impl App {
         let button = ui.add(Button::new(egui::RichText::new(text).color(color)).fill(Color32::TRANSPARENT));
         Popup::menu(&button).width(230.0).show(|ui| {
             if !s.loaded {
-                ui.label("The driver service isn't set up yet. The README has the steps.");
+                ui.label("The driver isn't installed yet. Run install.sh from the xppen-driver folder.");
                 return;
             }
             if s.active == "failed" {

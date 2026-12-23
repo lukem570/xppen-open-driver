@@ -42,11 +42,16 @@ The protocol was worked out from XP-Pen's Linux driver 4.0.21.
 ## Install
 
 ```sh
-cargo install --path .     # installs xppen-driver and xppen-config
-sudo cp udev/70-xppen-driver.rules /etc/udev/rules.d/
-sudo udevadm control --reload && sudo udevadm trigger
-# then unplug and replug the tablet
+./install.sh
 ```
+
+This needs Rust and systemd. It builds the driver and settings app, installs
+them to `~/.local/bin`, adds the settings app to your app menu, and starts the
+driver now and at every login. It uses sudo only to install the udev rule that
+gives you access to the tablet without root. Run it again to update.
+
+`./install.sh --no-start` installs without starting the driver.
+`./install.sh --uninstall` removes everything except your bindings.
 
 If XP-Pen's official driver is installed, uninstall it, or at least stop
 `PenTablet`, because both drivers can't own the tablet at once. Its udev rule
@@ -81,12 +86,6 @@ Set any control to **Switch profile**, which saves as `profile:next`,
 and the settings app follows. A switch made only from the tablet lasts until
 the driver restarts or the config file changes.
 
-To add it to your app launcher:
-
-```sh
-cp packaging/xppen-config.desktop ~/.local/share/applications/
-```
-
 ## Use
 
 ```sh
@@ -96,14 +95,14 @@ xppen-driver init-config  # write ~/.config/xppen-driver/config.toml
 xppen-driver              # run the driver (waits for the tablet, handles replugging)
 ```
 
-To run it automatically at login:
+The installed driver runs as a user service. To control it or see its logs:
 
 ```sh
-mkdir -p ~/.config/systemd/user
-cp systemd/xppen-driver.service ~/.config/systemd/user/
-systemctl --user enable --now xppen-driver
-journalctl --user -u xppen-driver -f     # logs
+systemctl --user stop xppen-driver       # also start, restart, status
+journalctl --user -u xppen-driver -f
 ```
+
+Stop the service before using `probe` or `dump`.
 
 Use `RUST_LOG=debug xppen-driver` to log every button and dial event.
 
